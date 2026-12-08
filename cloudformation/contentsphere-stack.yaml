@@ -1,0 +1,133 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: ContentSphere Infrastructure using AWS CloudFormation
+
+Parameters:
+
+  MyIP:
+    Type: String
+    Description: Your public IP address in CIDR format
+
+Resources:
+
+  ContentSphereVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-VPC
+
+  ContentSphereSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+      CidrBlock: 10.1.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-Public-Subnet
+
+  ContentSphereIGW:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-IGW
+
+  ContentSphereIGWAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+      InternetGatewayId: !Ref ContentSphereIGW
+
+  ContentSphereRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-Route-Table
+
+  ContentSphereDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: ContentSphereIGWAttachment
+    Properties:
+      RouteTableId: !Ref ContentSphereRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref ContentSphereIGW
+
+  ContentSphereRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref ContentSphereSubnet
+      RouteTableId: !Ref ContentSphereRouteTable
+
+  ContentSphereSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH and HTTP
+      VpcId: !Ref ContentSphereVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref MyIP
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-SG
+
+  ContentSphereEC2:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-0f3cf53976cd62294
+      InstanceType: c7i-flex.large
+      SubnetId: !Ref ContentSphereSubnet
+      SecurityGroupIds:
+        - !Ref ContentSphereSG
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-EC2
+
+  ContentSphereEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref ContentSphereEC2
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-EIP
+
+  ContentSphereS3:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-S3
+
+Outputs:
+  VPCId:
+    Value: !Ref ContentSphereVPC
+
+  SubnetId:
+    Value: !Ref ContentSphereSubnet
+
+  EC2InstanceId:
+    Value: !Ref ContentSphereEC2
+
+  EC2PublicIP:
+    Value: !Ref ContentSphereEIP
+
+  S3BucketName:
+    Value: !Ref ContentSphereS3
+
